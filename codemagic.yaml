@@ -1,0 +1,39 @@
+workflows:
+  ios-unsigned-ipa:
+    name: SmartParking iOS (Unsigned IPA)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen & Generate Xcode Project
+        script: |
+          set -e
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate --spec project.yml
+      - name: Build Unsigned iOS App (Release)
+        script: |
+          set -e
+          xcodebuild \
+            -project SmartParking.xcodeproj \
+            -scheme SmartParking \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package Unsigned IPA
+        script: |
+          set -e
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/SmartParking.app"
+          test -d "$APP_PATH"
+          rm -rf build/Payload build/*.ipa
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          (cd build && zip -qry "SmartParking_iOS_v1.0.0_unsigned.ipa" Payload)
+          ls -lh build/SmartParking_iOS_v1.0.0_unsigned.ipa
+    artifacts:
+      - build/*.ipa

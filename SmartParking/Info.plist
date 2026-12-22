@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>vi</string>
+	<key>CFBundleDisplayName</key>
+	<string>SmartParking</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>SmartParking dùng Bluetooth BLE Mesh để đồng bộ ảnh, bộ đàm và đẩy hộ dữ liệu với máy Android/iPhone gần bên khi mạng yếu.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>SmartParking dùng Bluetooth BLE Mesh để đồng bộ ảnh, bộ đàm và đẩy hộ dữ liệu với máy Android/iPhone gần bên khi mạng yếu.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SmartParking cần quyền Camera để quét mã QR thẻ xe và chụp ảnh xe vào/ra bãi.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>SmartParking cần quyền Mạng nội bộ (LAN) để kết nối với Máy chủ PC/Android cùng WiFi và bộ đàm nhóm.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SmartParking ghi nhận tọa độ GPS (tùy chọn) để đóng dấu lên ảnh kiểm soát xe.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SmartParking cần quyền Micro để dùng bộ đàm giọng nói (PTT) liên lạc giữa các nhân viên.</string>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>
