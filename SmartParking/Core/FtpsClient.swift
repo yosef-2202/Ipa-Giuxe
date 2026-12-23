@@ -49,8 +49,9 @@ final class FtpsClient {
         ]
         inp.setProperty(StreamSocketSecurityLevel.negotiatedSSL, forKey: .socketSecurityLevelKey)
         out.setProperty(StreamSocketSecurityLevel.negotiatedSSL, forKey: .socketSecurityLevelKey)
-        CFReadStreamSetProperty(inp, CFStreamPropertyKey(kCFStreamPropertySSLSettings), sslSettings as CFDictionary)
-        CFWriteStreamSetProperty(out, CFStreamPropertyKey(kCFStreamPropertySSLSettings), sslSettings as CFDictionary)
+        let sslKey = Stream.PropertyKey(rawValue: kCFStreamPropertySSLSettings as String)
+        inp.setProperty(sslSettings as NSDictionary, forKey: sslKey)
+        out.setProperty(sslSettings as NSDictionary, forKey: sslKey)
     }
 
     private func waitReadable(_ inp: InputStream, timeoutSec: TimeInterval = 12) -> Bool {

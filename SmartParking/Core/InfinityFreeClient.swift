@@ -106,6 +106,7 @@ final class InfinityFreeClient {
         guard keyData.count == 16, ivData.count == 16, !cipherData.isEmpty else { return false }
 
         var outData = Data(count: cipherData.count + kCCBlockSizeAES128)
+        let outCapacity = outData.count
         var outLength: size_t = 0
         let status = outData.withUnsafeMutableBytes { outBytes in
             cipherData.withUnsafeBytes { cBytes in
@@ -121,7 +122,7 @@ final class InfinityFreeClient {
                             cBytes.baseAddress,
                             cipherData.count,
                             outBytes.baseAddress,
-                            outData.count,
+                            outCapacity,
                             &outLength
                         )
                     }

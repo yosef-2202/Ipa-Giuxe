@@ -109,9 +109,9 @@ final class ParkingViewModel: ObservableObject {
     private var cooldownMap: [String: (expiresMs: Int64, reason: String)] = [:]
     private var pttLastSeq: Int = 0
     private var pttLanLastSeq: Int = 0
-    private var syncTimer: Timer?
-    private var clockTimer: Timer?
-    private var pttRecTimer: Timer?
+    private nonisolated(unsafe) var syncTimer: Timer?
+    private nonisolated(unsafe) var clockTimer: Timer?
+    private nonisolated(unsafe) var pttRecTimer: Timer?
     private var toastWorkItem: DispatchWorkItem?
     private var syncBusy = false
 
@@ -135,7 +135,9 @@ final class ParkingViewModel: ObservableObject {
         self.localWiFiIp = LanDiscovery.getLocalWiFiIp()
 
         AppLogBuffer.shared.onChange = { [weak self] in
-            self?.refreshLogsFromBuffer()
+            Task { @MainActor [weak self] in
+                self?.refreshLogsFromBuffer()
+            }
         }
 
         let weakSelfBox = WeakVmBox(value: self)
@@ -186,8 +188,10 @@ final class ParkingViewModel: ObservableObject {
     // MARK: - BLE & LAN Callbacks
     private func wireBleAndLanCallbacks() {
         bleMesh.onStateChanged = { [weak self] peers, status in
-            self?.blePeers = peers
-            self?.bleStatusText = status
+            Task { @MainActor [weak self] in
+                self?.blePeers = peers
+                self?.bleStatusText = status
+            }
         }
         bleMesh.onLocalImageLookup = { [weak self] relPath, ticketCode in
             guard let self = self else { return nil }
@@ -207,28 +211,35 @@ final class ParkingViewModel: ObservableObject {
             sess.ftpSynced = 0
             sess.apiSynced = 0
             self.db.upsertSession(sess)
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
                 self.reloadLocalSnapshots()
-                Task { await self.syncAllNow(manual: false) }
+                await self.syncAllNow(manual: false)
             }
             return true
         }
         bleMesh.onIncomingPttVoice = { [weak self] msg in
-            guard let self = self, msg.senderId != self.config.stationId else { return }
-            self.pttIncomingBanner = "🔵 \(msg.senderName) (BLE)"
-            self.pttAudio.playAdpcm(msg.adpcmBytes)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-                self?.pttIncomingBanner = ""
+            Task { @MainActor [weak self] in
+                guard let self = self, msg.senderId != self.config.stationId else { return }
+                self.pttIncomingBanner = "🔵 \(msg.senderName) (BLE)"
+                self.pttAudio.playAdpcm(msg.adpcmBytes)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+                    self?.pttIncomingBanner = ""
+                }
             }
         }
 
         lanDiscovery.onHostsUpdated = { [weak self] list in
-            self?.discoveredHosts = list
+            Task { @MainActor [weak self] in
+                self?.discoveredHosts = list
+            }
         }
 
         lanHostServer.onSecurityChanged = { [weak self] pend, app in
-            self?.pendingLanRequests = pend
-            self?.connectedLanClients = app
+            Task { @MainActor [weak self] in
+                self?.pendingLanRequests = pend
+                self?.connectedLanClients = app
+            }
         }
         lanHostServer.onStatusRequest = { [weak self] in
             guard let self = self else { return ["ok": true] }
@@ -253,11 +264,13 @@ final class ParkingViewModel: ObservableObject {
             self?.imageStore.loadLocalBytes(rel)
         }
         lanHostServer.onPttIncoming = { [weak self] msg in
-            guard let self = self, msg.senderId != self.config.stationId else { return }
-            self.pttIncomingBanner = "📶 \(msg.senderName) (LAN)"
-            self.pttAudio.playAdpcm(msg.adpcmBytes)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
-                self?.pttIncomingBanner = ""
+            Task { @MainActor [weak self] in
+                guard let self = self, msg.senderId != self.config.stationId else { return }
+                self.pttIncomingBanner = "📶 \(msg.senderName) (LAN)"
+                self.pttAudio.playAdpcm(msg.adpcmBytes)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+                    self?.pttIncomingBanner = ""
+                }
             }
         }
         lanHostServer.onActionRequest = { [weak self] path, payload in
@@ -305,9 +318,10 @@ final class ParkingViewModel: ObservableObject {
                 apiSynced: 0
             )
             db.upsertSession(sess)
-            DispatchQueue.main.async { [weak self] in
-                self?.reloadLocalSnapshots()
-                Task { await self?.syncAllNow(manual: false) }
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                self.reloadLocalSnapshots()
+                await self.syncAllNow(manual: false)
             }
             return ["ok": true, "persisted": true, "ticket_code": code]
         case "/lan/confirm_out", "/lan/force_out_offline":
@@ -328,9 +342,10 @@ final class ParkingViewModel: ObservableObject {
             outSess.ftpSynced = 0
             outSess.apiSynced = 0
             db.upsertSession(outSess)
-            DispatchQueue.main.async { [weak self] in
-                self?.reloadLocalSnapshots()
-                Task { await self?.syncAllNow(manual: false) }
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                self.reloadLocalSnapshots()
+                await self.syncAllNow(manual: false)
             }
             return ["ok": true, "persisted": true, "ticket_code": code]
         case "/lan/audit_scan":
@@ -2005,7 +2020,7 @@ final class ParkingViewModel: ObservableObject {
     }
 }
 
-private final class WeakVmBox {
+private final class WeakVmBox: @unchecked Sendable {
     weak var value: ParkingViewModel?
     init(value: ParkingViewModel?) {
         self.value = value

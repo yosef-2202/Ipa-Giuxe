@@ -19,6 +19,7 @@ enum OperatorNamePolicy {
         "^thi[eế]t\\s*b[iị]\\s*\\(.*\\)$"
     ]
 
+    @MainActor
     static func isForbiddenMachineName(_ raw: String, hardwareDeviceName: String = "", stationId: String = "") -> Bool {
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.count < 2 || s.count > 64 { return true }
@@ -46,6 +47,7 @@ enum OperatorNamePolicy {
         return false
     }
 
+    @MainActor
     static func validateOperatorName(_ raw: String, hardwareDeviceName: String = "", stationId: String = "") -> (Bool, String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let clean = String(trimmed.prefix(64))
@@ -113,6 +115,7 @@ struct AppConfig: Codable {
     var memberPhone: String = ""
     var memberVerified: Bool = false
 
+    @MainActor
     static func defaultStationId() -> String {
         let raw = (UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString)
             .replacingOccurrences(of: "-", with: "")
@@ -120,6 +123,7 @@ struct AppConfig: Codable {
         return "IOS-\(String(raw.prefix(6)))"
     }
 
+    @MainActor
     static func makeDefault() -> AppConfig {
         AppConfig(stationId: defaultStationId(), deviceName: "")
     }

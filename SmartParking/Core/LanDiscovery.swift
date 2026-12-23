@@ -21,12 +21,16 @@ final class LanDiscovery {
         var ptr: UnsafeMutablePointer<ifaddrs>? = firstAddr
         while let current = ptr {
             let interface = current.pointee
-            let addrFamily = interface.ifa_addr.pointee.sa_family
+            guard let ifaAddr = interface.ifa_addr else {
+                ptr = interface.ifa_next
+                continue
+            }
+            let addrFamily = ifaAddr.pointee.sa_family
             if addrFamily == UInt8(AF_INET) {
                 let name = String(cString: interface.ifa_name)
                 if name == "en0" || name == "en1" || name.hasPrefix("bridge") {
                     var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                    getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
+                    getnameinfo(ifaAddr, socklen_t(ifaAddr.pointee.sa_len),
                                 &hostname, socklen_t(hostname.count),
                                 nil, socklen_t(0), NI_NUMERICHOST)
                     let ip = String(cString: hostname)
@@ -171,7 +175,7 @@ final class LanDiscovery {
                     }
                 }
                 if n <= 0 { continue }
-                let data = Data(bytes: buf, count: n)
+                let data = Data(buf.prefix(n))
                 guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       "\(obj["magic"] ?? "")" == Self.magic,
                       "\(obj["type"] ?? "")".uppercased() == "HOST_ANNOUNCE" else { continue }

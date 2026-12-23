@@ -172,7 +172,7 @@ final class BleMeshManager: NSObject, CBCentralManagerDelegate, CBPeripheralMana
         let psm = (Int(bytes[4]) << 8) | Int(bytes[5])
         let sidBytes = bytes[6..<14]
         let sid = String(bytes: sidBytes, encoding: .ascii)?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
-        guard !sid.isEmpty, sid != myStationId.prefix(8) else { return nil }
+        guard !sid.isEmpty, sid != String(myStationId.prefix(8)) else { return nil }
         let lanGrp = bytes.count >= 15 ? Int(bytes[14]) : 0
         return BlePeerInfo(
             stationId: sid,

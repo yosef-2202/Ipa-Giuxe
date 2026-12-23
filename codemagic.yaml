@@ -9,6 +9,7 @@ workflows:
       - name: Install XcodeGen & Generate Xcode Project
         script: |
           set -e
+          rm -rf SmartParking/SmartParking
           command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen generate --spec project.yml
       - name: Build Unsigned iOS App (Release)
