@@ -170,8 +170,11 @@ final class ParkingViewModel: ObservableObject {
         if config.appRole == "HOST" && config.hostLanEnabled && config.stationActive {
             startHostLanServices()
         }
-        if config.bleMeshEnabled && config.stationActive {
+        if config.stationActive {
+            config.bleMeshEnabled = true
             bleMesh.start()
+        } else {
+            bleMesh.stop()
         }
         lanDiscovery.startListenerIfNeeded(myStationId: config.stationId)
 
@@ -417,7 +420,9 @@ final class ParkingViewModel: ObservableObject {
         saveConfig()
         if config.stationActive {
             if config.appRole == "HOST" && config.hostLanEnabled { startHostLanServices() }
-            if config.bleMeshEnabled { bleMesh.start() }
+            config.bleMeshEnabled = true
+            saveConfig()
+            bleMesh.start()
             toast("🟢 Đã bật trạm làm việc", kind: "ok")
             Task { await syncAllNow(manual: true) }
         } else {
@@ -523,15 +528,15 @@ final class ParkingViewModel: ObservableObject {
     }
 
     func toggleBleMesh(_ enabled: Bool) {
-        config.bleMeshEnabled = enabled
-        saveConfig()
-        if enabled {
-            bleMesh.start()
-            toast("🔵 Đã bật BLE Mesh", kind: "ok")
-        } else {
+        if !config.stationActive {
             bleMesh.stop()
-            toast("Đã tắt BLE Mesh", kind: "info")
+            toast("BLE chỉ hoạt động khi trạm đang BẬT (Online)", kind: "info")
+            return
         }
+        config.bleMeshEnabled = true
+        saveConfig()
+        bleMesh.start()
+        toast("🔵 BLE Mesh tự động bật khi trạm Online", kind: "ok")
     }
 
     // MARK: - Timers

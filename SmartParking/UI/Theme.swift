@@ -55,7 +55,10 @@ struct SurfaceCard<Content: View>: View {
         .background(AppTheme.surface(dark))
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .stroke(accent ?? AppTheme.border(dark), lineWidth: accent == nil ? 1 : 1.4)
+                .stroke(
+                    accent ?? (dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)),
+                    lineWidth: accent == nil ? 0.75 : 1.2
+                )
         )
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
@@ -86,11 +89,11 @@ struct MetricTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundColor(AppTheme.muted(dark))
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 14.5, weight: .heavy))
+                .font(.system(size: 17, weight: .heavy))
                 .foregroundColor(valueColor ?? AppTheme.text(dark))
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -99,7 +102,6 @@ struct MetricTile: View {
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AppTheme.sub(dark))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.border(dark), lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
@@ -126,7 +128,6 @@ struct StatusDotPill: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 4.5)
             .background(AppTheme.sub(dark))
-            .overlay(Capsule().stroke(AppTheme.border(dark), lineWidth: 1))
             .clipShape(Capsule())
         }
         .buttonStyle(.plain)

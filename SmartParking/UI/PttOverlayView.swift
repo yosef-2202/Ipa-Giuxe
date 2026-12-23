@@ -23,19 +23,19 @@ struct PttOverlayView: View {
                     HStack(spacing: 5) {
                         Text(vm.config.pttMuted ? "🔇" : "🔊")
                         Text(vm.pttTargetLabel)
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(size: 12.5, weight: .bold))
                             .foregroundColor(.white)
                     }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
                     .background(Color.black.opacity(0.76))
                     .clipShape(Capsule())
                 }
 
                 Image(systemName: "mic.fill")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: 28, weight: .bold))
                     .foregroundColor(.white)
-                    .frame(width: 52, height: 52)
+                    .frame(width: 64, height: 64)
                     .background(vm.pttRecording ? AppTheme.err : AppTheme.pri)
                     .clipShape(Circle())
                     .shadow(color: (vm.pttRecording ? AppTheme.err : AppTheme.pri).opacity(0.45), radius: 8, y: 3)

@@ -135,15 +135,18 @@ struct ContentView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Text("👤")
-                        Text(vm.config.deviceName.isEmpty ? "Chưa khai tên" : vm.config.deviceName)
-                            .font(.system(size: 12, weight: .bold))
+                        let shortName = vm.config.deviceName
+                            .split(separator: " ")
+                            .suffix(2)
+                            .joined(separator: " ")
+                        Text(shortName.isEmpty ? "Chưa khai tên" : shortName)
+                            .font(.system(size: 12.5, weight: .bold))
                             .foregroundColor(AppTheme.text(dark))
                             .lineLimit(1)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
                     .background(AppTheme.sub(dark))
-                    .overlay(Capsule().stroke(AppTheme.border(dark), lineWidth: 1))
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -154,56 +157,58 @@ struct ContentView: View {
                     vm.showGuideSheet = true
                 } label: {
                     Image(systemName: "questionmark.circle")
-                        .font(.system(size: 16))
+                        .font(.system(size: 18))
                         .foregroundColor(AppTheme.muted(dark))
-                        .frame(width: 32, height: 32)
-                        .background(AppTheme.sub(dark))
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .frame(width: 38, height: 38)
                 }
 
                 Button {
                     vm.toggleImageQuality()
                 } label: {
                     Text(vm.config.imgQualityMode == "hd" ? "HD" : "⚡")
-                        .font(.system(size: 11.5, weight: .heavy))
+                        .font(.system(size: 13, weight: .heavy))
                         .foregroundColor(AppTheme.priLight)
-                        .frame(width: 34, height: 32)
-                        .background(AppTheme.sub(dark))
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .frame(width: 38, height: 38)
                 }
 
                 Button {
                     vm.toggleTheme()
                 } label: {
                     Image(systemName: dark ? "sun.max.fill" : "moon.fill")
-                        .font(.system(size: 15))
+                        .font(.system(size: 18))
                         .foregroundColor(AppTheme.muted(dark))
-                        .frame(width: 34, height: 32)
-                        .background(AppTheme.sub(dark))
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .frame(width: 38, height: 38)
                 }
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    StatusDotPill(dark: dark, text: "iOS 1.0.1", dotColor: AppTheme.shopeeLight)
-                    StatusDotPill(dark: dark, text: "Online: \(vm.onlineUsers)", dotColor: AppTheme.ok)
+                    if vm.usingSvRelay {
+                        StatusDotPill(
+                            dark: dark,
+                            text: vm.apiPingMs > 0 ? "SV: \(vm.apiPingMs)ms" : "SV: OK",
+                            dotColor: (vm.apiPingMs <= 0 || vm.apiPingMs <= 500) ? AppTheme.ok : AppTheme.warn
+                        ) { Task { await vm.syncAllNow(manual: true) } }
+                    }
                     StatusDotPill(
                         dark: dark,
-                        text: vm.apiState == "CONNECTED" ? (vm.usingSvRelay ? "SV: OK" : "SQL: OK") : "SQL: Lỗi",
+                        text: vm.apiState == "CONNECTED" ? "SQL: OK" : "SQL: Lỗi",
                         dotColor: vm.apiState == "CONNECTED" ? AppTheme.ok : AppTheme.err
                     ) { Task { await vm.syncAllNow(manual: true) } }
                     StatusDotPill(dark: dark, text: vm.ftpOk ? "FTP: OK" : "FTP: ...", dotColor: vm.ftpOk ? AppTheme.ok : AppTheme.warn)
-                    StatusDotPill(dark: dark, text: vm.apiPingMs > 0 ? "\(vm.apiPingMs)ms" : "--ms", dotColor: AppTheme.ok)
                     StatusDotPill(dark: dark, text: "Q: \(vm.pendingQueueCount)", dotColor: vm.pendingQueueCount > 0 ? AppTheme.warn : AppTheme.ok)
+                    if !vm.usingSvRelay && vm.apiPingMs > 0 {
+                        StatusDotPill(dark: dark, text: "\(vm.apiPingMs)ms", dotColor: AppTheme.ok)
+                    }
+                    StatusDotPill(dark: dark, text: "Online: \(vm.onlineUsers)", dotColor: AppTheme.ok)
+                    StatusDotPill(dark: dark, text: "iOS 1.0.2", dotColor: AppTheme.shopeeLight)
                     StatusDotPill(dark: dark, text: vm.vnClock, dotColor: AppTheme.priLight)
                 }
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .background(AppTheme.surface(dark))
-        .overlay(Rectangle().fill(AppTheme.shopee).frame(height: 2), alignment: .top)
         .overlay(Rectangle().fill(AppTheme.border(dark)).frame(height: 1), alignment: .bottom)
     }
 
@@ -222,7 +227,6 @@ struct ContentView: View {
                         Circle()
                             .fill(AppTheme.shopeeGradient)
                             .frame(width: 56, height: 56)
-                            .overlay(Circle().stroke(AppTheme.bg(dark), lineWidth: 4))
                             .shadow(color: AppTheme.shopee.opacity(0.45), radius: 10, y: 4)
                         Image(systemName: "qrcode.viewfinder")
                             .font(.system(size: 25, weight: .bold))

@@ -82,34 +82,26 @@ struct GateView: View {
                 }
             }
 
-            // Card 1 (TOP — Shopee style): Giant Orange QR Scan Hero + 4-digit Input
-            SurfaceCard(dark: dark, accent: AppTheme.shopee.opacity(0.45)) {
+            // Card 1 (TOP — Flat Shopee Hero matching Web SV & APK): Giant Orange QR Scan + Blue Check button
+            SurfaceCard(dark: dark) {
                 HStack {
-                    HStack(spacing: 10) {
-                        Image(systemName: "qrcode.viewfinder")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundColor(AppTheme.shopeeLight)
-                            .frame(width: 36, height: 36)
-                            .background(AppTheme.shopee.opacity(0.16))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Cổng kiểm soát xe")
-                                .font(.system(size: 15, weight: .heavy))
-                                .foregroundColor(AppTheme.text(dark))
-                            Text("Chạm nút cam để quét QR hoặc nhập 4 số thẻ")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(AppTheme.muted(dark))
-                        }
-                    }
+                    Text("Cổng kiểm soát xe")
+                        .font(.system(size: 15.5, weight: .heavy))
+                        .foregroundColor(AppTheme.text(dark))
                     Spacer()
-                    Toggle("", isOn: Binding(
-                        get: { vm.localAuditActive },
-                        set: { wantOn in
-                            if wantOn { promptEnterAuditWithPin() } else { vm.localAuditActive = false }
-                        }
-                    ))
-                    .labelsHidden()
-                    .tint(AppTheme.pur)
+                    HStack(spacing: 6) {
+                        Text("Kiểm kê")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(AppTheme.muted(dark))
+                        Toggle("", isOn: Binding(
+                            get: { vm.localAuditActive },
+                            set: { wantOn in
+                                if wantOn { promptEnterAuditWithPin() } else { vm.localAuditActive = false }
+                            }
+                        ))
+                        .labelsHidden()
+                        .tint(AppTheme.pur)
+                    }
                 }
 
                 Button {
@@ -118,46 +110,45 @@ struct GateView: View {
                 } label: {
                     HStack(spacing: 14) {
                         Image(systemName: "qrcode.viewfinder")
-                            .font(.system(size: 32, weight: .bold))
+                            .font(.system(size: 36, weight: .bold))
                             .foregroundColor(.white)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("QUÉT THẺ XE (QR)")
-                                .font(.system(size: 16, weight: .heavy))
+                                .font(.system(size: 19, weight: .heavy))
                                 .foregroundColor(.white)
                             Text("Chạm để quét Vào hoặc Ra ngay")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.white.opacity(0.9))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white.opacity(0.92))
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: 84)
+                    .frame(minHeight: 108)
                     .background(AppTheme.shopeeGradient)
                     .clipShape(RoundedRectangle(cornerRadius: 18))
-                    .shadow(color: AppTheme.shopee.opacity(0.36), radius: 10, y: 4)
+                    .shadow(color: AppTheme.shopee.opacity(0.32), radius: 10, y: 4)
                 }
                 .buttonStyle(.plain)
 
-                HStack(spacing: 8) {
-                    TextField("Nhập 4 số thẻ (VD: 0001)", text: $manualCode)
+                HStack(spacing: 10) {
+                    TextField("4 số thẻ (VD: 0001)", text: $manualCode)
                         .keyboardType(.numberPad)
-                        .font(.system(size: 14.5, weight: .bold))
-                        .padding(.horizontal, 12)
-                        .frame(height: 46)
+                        .font(.system(size: 15, weight: .bold))
+                        .padding(.horizontal, 14)
+                        .frame(height: 54)
                         .background(AppTheme.sub(dark))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.border(dark), lineWidth: 1))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
                         .onSubmit { submitManual() }
 
                     Button {
                         submitManual()
                     } label: {
                         Text("Kiểm tra")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(size: 15.5, weight: .heavy))
                             .foregroundColor(.white)
-                            .padding(.horizontal, 16)
-                            .frame(height: 46)
-                            .background(AppTheme.shopeeGradient)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .padding(.horizontal, 20)
+                            .frame(height: 54)
+                            .background(Color(red: 59/255, green: 130/255, blue: 246/255))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
                 }
             }
@@ -187,23 +178,18 @@ struct GateView: View {
                 }
             }
 
-            // Card 3: Quick Active List
-            SurfaceCard(dark: dark) {
-                HStack {
-                    Text(vm.activeSessions.isEmpty ? "Bãi xe đang trống" : "Xe đang gửi mới nhất")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(AppTheme.text(dark))
-                    Spacer()
-                    Text("\(vm.activeSessions.count) xe")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(AppTheme.muted(dark))
-                }
-                if vm.activeSessions.isEmpty {
-                    Text("Quét mã QR hoặc nhập 4 số thẻ ở trên để bắt đầu.")
-                        .font(.system(size: 12.5))
-                        .foregroundColor(AppTheme.muted(dark))
-                        .padding(.vertical, 6)
-                } else {
+            // Card 3: Quick Active List (chỉ hiện khi có xe đang gửi)
+            if !vm.activeSessions.isEmpty {
+                SurfaceCard(dark: dark) {
+                    HStack {
+                        Text("Xe đang gửi mới nhất")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(AppTheme.text(dark))
+                        Spacer()
+                        Text("\(vm.activeSessions.count) xe")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(AppTheme.muted(dark))
+                    }
                     ForEach(vm.activeSessions.prefix(5)) { s in
                         Button {
                             Task { await vm.checkTicket(s.ticketCode) }
@@ -323,10 +309,9 @@ struct GateView: View {
 
             TextField("Biển số xe (tùy chọn)...", text: $plateInput)
                 .textInputAutocapitalization(.characters)
-                .padding(12)
+                .padding(14)
                 .background(AppTheme.sub(dark))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.border(dark), lineWidth: 1))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
 
             Button {
                 inCam.capturePhoto { img in
@@ -338,12 +323,11 @@ struct GateView: View {
                 }
             } label: {
                 Text("✅ XÁC NHẬN XE VÀO")
-                    .font(.system(size: 16, weight: .heavy))
+                    .font(.system(size: 18, weight: .heavy))
                     .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, minHeight: 64)
                     .background(AppTheme.ok)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
             }
             .disabled(vm.isSubmittingGate)
 
@@ -359,9 +343,9 @@ struct GateView: View {
                 Text("⚠️ Kẹt phiếu: Cho xe ra khẩn cấp")
                     .font(.system(size: 13.5, weight: .bold))
                     .foregroundColor(AppTheme.err)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.err.opacity(0.6), lineWidth: 1))
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(AppTheme.err.opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .disabled(vm.isSubmittingGate)
         }
@@ -453,12 +437,11 @@ struct GateView: View {
                 }
             } label: {
                 Text("✅ XÁC NHẬN CHO XE RA")
-                    .font(.system(size: 16, weight: .heavy))
+                    .font(.system(size: 18, weight: .heavy))
                     .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, minHeight: 64)
                     .background(AppTheme.ok)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
             }
             .disabled(vm.isSubmittingGate)
         }

@@ -236,20 +236,21 @@ struct HostAdminView: View {
 
             Divider()
 
-            Toggle(isOn: Binding(
-                get: { vm.config.bleMeshEnabled },
-                set: { vm.toggleBleMesh($0) }
-            )) {
-                VStack(alignment: .leading, spacing: 1) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("🔵 Bluetooth BLE Mesh (\(vm.blePeers.count) máy gần)")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(AppTheme.text(dark))
-                    Text(vm.bleStatusText)
+                    Text(vm.config.stationActive ? vm.bleStatusText : "Đang tắt (tự bật khi trạm Online)")
                         .font(.system(size: 11))
                         .foregroundColor(AppTheme.muted(dark))
                 }
+                Spacer()
+                SoftBadge(
+                    text: vm.config.stationActive ? "Tự động" : "Đang tắt",
+                    color: vm.config.stationActive ? AppTheme.ok : AppTheme.muted(dark)
+                )
             }
-            .tint(AppTheme.pri)
         }
     }
 
