@@ -30,6 +30,11 @@ targets:
           - "Info.plist"
           - "**/Info.plist"
           - "SmartParking/**"
+          - "*.rar"
+          - "*.zip"
+          - "*.md"
+          - "*.yml"
+          - "*.yaml"
     settings:
       base:
         PRODUCT_NAME: SmartParking

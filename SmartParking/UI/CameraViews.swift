@@ -6,7 +6,7 @@ import UIKit
 final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, AVCaptureMetadataOutputObjectsDelegate {
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "com.tbgroup.smartparking.camera")
-    private let photoOutput = AVCapturePhotoCaptureOutput()
+    private let photoOutput = AVCapturePhotoOutput()
     private let metadataOutput = AVCaptureMetadataOutput()
     private var currentDevice: AVCaptureDevice?
     private var captureCompletion: ((UIImage?) -> Void)?
