@@ -145,6 +145,7 @@ final class ParkingViewModel: ObservableObject {
         apiClient.svProxyHandler = { action, method, params, payload in
             guard let vm = weakSelfBox.value else { return nil }
             let cfg = vm.readBgConfig()
+            if !cfg.stationActive && action != "check_update" { return nil }
             let fast = (action == "acquire_scan_lock" || action == "get_active")
             return ParkingViewModel.proxyApiViaSvSync(
                 cfg: cfg,
@@ -841,6 +842,7 @@ final class ParkingViewModel: ObservableObject {
 
     // MARK: - Main Sync Loop
     func syncAllNow(manual: Bool) async {
+        guard config.stationActive else { return }
         if syncBusy { return }
         syncBusy = true
         isSyncing = true
@@ -1261,6 +1263,10 @@ final class ParkingViewModel: ObservableObject {
     }
 
     func checkTicket(_ rawCode: String) async {
+        guard config.stationActive else {
+            toast("Trạm đang TẮT — bật trạm để sử dụng!", kind: "warn")
+            return
+        }
         guard config.operatorConfirmed else {
             showMemberLogin = true
             return
@@ -1566,6 +1572,7 @@ final class ParkingViewModel: ObservableObject {
 
     // MARK: - Image Loader (Local -> LAN -> BLE Peer -> SV /capture/ -> FTPS)
     func loadEvidenceImage(relPath: String) async -> UIImage? {
+        guard config.stationActive else { return nil }
         if relPath.isEmpty { return nil }
         if let local = imageStore.loadLocalBytes(relPath), let ui = UIImage(data: local) { return ui }
         let cfg = config
@@ -1623,6 +1630,11 @@ final class ParkingViewModel: ObservableObject {
 
     // MARK: - History Lookup
     func searchHistory(query: String, dateStr: String, status: String) async {
+        guard config.stationActive else {
+            historyItems = []
+            historyLoading = false
+            return
+        }
         historyLoading = true
         defer { historyLoading = false }
         let local = db.searchLocal(q: query, dateStr: dateStr, status: status)
@@ -2004,6 +2016,10 @@ final class ParkingViewModel: ObservableObject {
 
     // MARK: - PTT Voice (Multi-Tier: LAN -> BLE -> SV/Cloud)
     func startPttTalk() {
+        guard config.stationActive else {
+            toast("Trạm đang TẮT — bật trạm để dùng bộ đàm!", kind: "warn")
+            return
+        }
         guard !pttRecording else { return }
         if pttAudio.startRecording() {
             pttRecording = true
@@ -2066,6 +2082,7 @@ final class ParkingViewModel: ObservableObject {
     }
 
     func pollPttMessages() async {
+        guard config.stationActive else { return }
         // LAN Client PTT poll
         if config.appRole == "CLIENT" && !config.clientTargetHostIp.isEmpty {
             let cfg = config

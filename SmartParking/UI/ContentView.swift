@@ -14,19 +14,24 @@ struct ContentView: View {
                     topHeader
                 }
 
-                Group {
-                    switch vm.selectedTab {
-                    case .history: HistoryView()
-                    case .host: HostAdminView()
-                    case .gate: GateView()
-                    case .storage: StorageView()
-                    case .logs: LogsView()
+                if !vm.config.stationActive {
+                    stationPausedView
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Group {
+                        switch vm.selectedTab {
+                        case .history: HistoryView()
+                        case .host: HostAdminView()
+                        case .gate: GateView()
+                        case .storage: StorageView()
+                        case .logs: LogsView()
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            if !vm.isCapturingPhoto {
+            if !vm.isCapturingPhoto && vm.config.stationActive {
                 bottomNavBar
                 HStack {
                     Spacer()
@@ -97,6 +102,62 @@ struct ContentView: View {
             Button("Tắt ngay", role: .destructive) { vm.toggleStationPower(force: true) }
         } message: {
             Text("Đang còn \(vm.pendingQueueCount) gói chờ đồng bộ. Nên giữ trạm BẬT cho đến khi Q: 0.")
+        }
+    }
+
+    private var stationPausedView: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                SurfaceCard(dark: dark) {
+                    VStack(spacing: 14) {
+                        Circle()
+                            .fill(AppTheme.err.opacity(0.14))
+                            .frame(width: 72, height: 72)
+                            .overlay(
+                                Image(systemName: "power")
+                                    .font(.system(size: 32, weight: .bold))
+                                    .foregroundColor(AppTheme.err)
+                            )
+                        Text("Trạm đang tạm dừng")
+                            .font(.system(size: 19, weight: .heavy))
+                            .foregroundColor(AppTheme.text(dark))
+                        Text("Đã khóa toàn bộ tính năng, ngắt tải ảnh, đồng bộ SV/MySQL, FTPS, LAN & BLE để tiết kiệm pin và băng thông.")
+                            .font(.system(size: 13))
+                            .foregroundColor(AppTheme.muted(dark))
+                            .multilineTextAlignment(.center)
+                        if vm.pendingQueueCount > 0 {
+                            SoftBadge(text: "Còn \(vm.pendingQueueCount) gói chờ đẩy", color: AppTheme.warn)
+                        }
+                        Button {
+                            ScanFeedback.tap()
+                            vm.toggleStationPower()
+                        } label: {
+                            Label("Bật Trạm để làm việc", systemImage: "power")
+                                .font(.system(size: 17, weight: .heavy))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity, minHeight: 60)
+                                .background(AppTheme.ok)
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            vm.showGuideSheet = true
+                        } label: {
+                            Text("Xem hướng dẫn sử dụng (HDSD)")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundColor(AppTheme.text(dark))
+                                .frame(maxWidth: .infinity, minHeight: 46)
+                                .background(AppTheme.sub(dark))
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 48)
         }
     }
 

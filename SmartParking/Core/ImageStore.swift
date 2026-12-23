@@ -139,10 +139,12 @@ final class ImageStore {
     }
 
     func cacheDownloadedImage(relPath: String, data: Data) {
-        guard !data.isEmpty, let url = localURL(for: relPath) else { return }
+        guard !data.isEmpty else { return }
+        memCache.setObject(data as NSData, forKey: relPath as NSString, cost: data.count)
+        let norm = relPath.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
+        guard norm.hasPrefix("active/"), let url = localURL(for: relPath) else { return }
         try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: [.atomic])
-        memCache.setObject(data as NSData, forKey: relPath as NSString, cost: data.count)
     }
 
     func loadLocalBytes(_ relPath: String) -> Data? {
