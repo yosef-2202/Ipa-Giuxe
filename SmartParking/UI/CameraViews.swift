@@ -63,7 +63,11 @@ final class CameraController: NSObject, ObservableObject, AVCapturePhotoCaptureD
         sessionQueue.async { [weak self] in
             guard let self = self else { return }
             self.session.beginConfiguration()
-            self.session.sessionPreset = .photo
+            if self.session.canSetSessionPreset(.hd1280x720) {
+                self.session.sessionPreset = .hd1280x720
+            } else {
+                self.session.sessionPreset = .high
+            }
             self.session.inputs.forEach { self.session.removeInput($0) }
             self.session.outputs.forEach { self.session.removeOutput($0) }
 

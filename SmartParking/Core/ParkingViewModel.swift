@@ -100,9 +100,10 @@ final class ParkingViewModel: ObservableObject {
     let pttAudio = PttAudioEngine()
     let locationHelper = LocationHelper()
 
-    // Thread-safe config snapshot for background SV Relay proxy calls
+    // Thread-safe config snapshot + Smart SV-First Anti-Congestion Coordinator
     private let bgConfigLock = NSLock()
     private nonisolated(unsafe) var bgConfigSnapshot: AppConfig
+    private nonisolated let svCoordinator = SvRelayCoordinator()
 
     private let configKey = "smartparking_ios_config_v1"
     private let cooldownKey = "smartparking_ios_cooldown_v1"
@@ -144,7 +145,16 @@ final class ParkingViewModel: ObservableObject {
         apiClient.svProxyHandler = { action, method, params, payload in
             guard let vm = weakSelfBox.value else { return nil }
             let cfg = vm.readBgConfig()
-            return ParkingViewModel.proxyApiViaSvSync(cfg: cfg, action: action, method: method, params: params, payload: payload)
+            let fast = (action == "acquire_scan_lock" || action == "get_active")
+            return ParkingViewModel.proxyApiViaSvSync(
+                cfg: cfg,
+                coordinator: vm.svCoordinator,
+                action: action,
+                method: method,
+                params: params,
+                payload: payload,
+                timeoutSec: fast ? 2.2 : 6.0
+            )
         }
 
         wireBleAndLanCallbacks()
@@ -623,7 +633,7 @@ final class ParkingViewModel: ObservableObject {
         bleMesh.updateBeaconState(uplinkScore: uplink, pendingCount: pendingQueueCount, isHostRole: config.appRole == "HOST")
     }
 
-    // MARK: - SV Relay Helpers (pure static for thread safety)
+    // MARK: - Smart SV-First Anti-Congestion Relay Helpers
     private nonisolated static func normalizedSvUrlStatic(_ raw: String) -> String {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while s.hasSuffix("/") { s.removeLast() }
@@ -637,10 +647,18 @@ final class ParkingViewModel: ObservableObject {
         Self.normalizedSvUrlStatic(raw)
     }
 
-    private nonisolated static func proxyApiViaSvSync(cfg: AppConfig, action: String, method: String, params: [String: String]?, payload: [String: Any]?) -> [String: Any]? {
+    private nonisolated static func proxyApiViaSvSync(
+        cfg: AppConfig,
+        coordinator: SvRelayCoordinator,
+        action: String,
+        method: String,
+        params: [String: String]?,
+        payload: [String: Any]?,
+        timeoutSec: TimeInterval = 6.0
+    ) -> [String: Any]? {
         guard cfg.appRole == "HOST", cfg.preferSvRelay else { return nil }
-        let svUrl = normalizedSvUrlStatic(cfg.svRelayUrl)
-        guard !svUrl.isEmpty, let url = URL(string: "\(svUrl)/api/mesh/api_proxy") else { return nil }
+        let candidates = coordinator.rankedUrls(defaultUrl: normalizedSvUrlStatic(cfg.svRelayUrl))
+        guard !candidates.isEmpty else { return nil }
         var body: [String: Any] = [
             "action": action,
             "method": method,
@@ -650,32 +668,51 @@ final class ParkingViewModel: ObservableObject {
         if let p = params { body["params"] = p }
         if let pl = payload { body["payload"] = pl }
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body) else { return nil }
-        var req = URLRequest(url: url, timeoutInterval: 6)
-        req.httpMethod = "POST"
-        req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
-        req.setValue(cfg.apiKey, forHTTPHeaderField: "X-Mesh-Key")
-        req.setValue(cfg.stationId, forHTTPHeaderField: "X-Mesh-Station")
-        req.httpBody = bodyData
 
-        let sem = DispatchSemaphore(value: 0)
-        var out: [String: Any]?
-        URLSession.shared.dataTask(with: req) { data, resp, _ in
-            if let http = resp as? HTTPURLResponse, http.statusCode == 200,
-               let data = data,
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               (json["ok"] as? Bool) == true,
-               let result = json["result"] as? [String: Any] {
-                out = result
+        for svUrl in candidates.prefix(2) {
+            guard let url = URL(string: "\(svUrl)/api/mesh/api_proxy") else { continue }
+            var req = URLRequest(url: url, timeoutInterval: timeoutSec)
+            req.httpMethod = "POST"
+            req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            req.setValue(cfg.apiKey, forHTTPHeaderField: "X-Mesh-Key")
+            req.setValue(cfg.stationId, forHTTPHeaderField: "X-Mesh-Station")
+            req.httpBody = bodyData
+
+            let sem = DispatchSemaphore(value: 0)
+            var out: [String: Any]?
+            var statusCode = 0
+            let t0 = Date().timeIntervalSince1970
+            URLSession.shared.dataTask(with: req) { data, resp, _ in
+                statusCode = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if statusCode == 200,
+                   let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   (json["ok"] as? Bool) == true,
+                   let result = json["result"] as? [String: Any] {
+                    out = result
+                }
+                sem.signal()
+            }.resume()
+            _ = sem.wait(timeout: .now() + timeoutSec + 0.6)
+            if let result = out {
+                coordinator.recordSuccess(url: svUrl, rttMs: max(1, (Date().timeIntervalSince1970 - t0) * 1000))
+                return result
             }
-            sem.signal()
-        }.resume()
-        _ = sem.wait(timeout: .now() + 7)
-        return out
+            if statusCode == 403 { return nil }
+            coordinator.recordFailure(url: svUrl, congested: statusCode == 429 || statusCode == 503)
+        }
+        return nil
     }
 
-    private nonisolated static func postSvStationSync(cfg: AppConfig, ftpOk: Bool, pendingCount: Int, activeCount: Int) -> ([String: Any]?, Int64) {
-        let svUrl = normalizedSvUrlStatic(cfg.svRelayUrl)
-        guard !svUrl.isEmpty, let url = URL(string: "\(svUrl)/api/mesh/station_sync") else { return (nil, -1) }
+    private nonisolated static func postSvStationSync(
+        cfg: AppConfig,
+        coordinator: SvRelayCoordinator,
+        ftpOk: Bool,
+        pendingCount: Int,
+        activeCount: Int
+    ) -> ([String: Any]?, Int64) {
+        let candidates = coordinator.rankedUrls(defaultUrl: normalizedSvUrlStatic(cfg.svRelayUrl))
+        guard !candidates.isEmpty else { return (nil, -1) }
         let body: [String: Any] = [
             "station_id": cfg.stationId,
             "device_name": cfg.deviceName.isEmpty ? cfg.stationId : cfg.deviceName,
@@ -687,33 +724,51 @@ final class ParkingViewModel: ObservableObject {
             "online_users": 1
         ]
         guard let bd = try? JSONSerialization.data(withJSONObject: body) else { return (nil, -1) }
-        var req = URLRequest(url: url, timeoutInterval: 7)
-        req.httpMethod = "POST"
-        req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
-        req.setValue(cfg.apiKey, forHTTPHeaderField: "X-Mesh-Key")
-        req.setValue(cfg.stationId, forHTTPHeaderField: "X-Mesh-Station")
-        req.httpBody = bd
 
-        let sem = DispatchSemaphore(value: 0)
-        var out: [String: Any]?
-        let t0 = Date().timeIntervalSince1970
-        URLSession.shared.dataTask(with: req) { data, resp, _ in
-            if let http = resp as? HTTPURLResponse, http.statusCode == 200,
-               let data = data,
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               (json["ok"] as? Bool) == true {
-                out = json
+        for svUrl in candidates.prefix(2) {
+            guard let url = URL(string: "\(svUrl)/api/mesh/station_sync") else { continue }
+            var req = URLRequest(url: url, timeoutInterval: 7)
+            req.httpMethod = "POST"
+            req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            req.setValue(cfg.apiKey, forHTTPHeaderField: "X-Mesh-Key")
+            req.setValue(cfg.stationId, forHTTPHeaderField: "X-Mesh-Station")
+            req.httpBody = bd
+
+            let sem = DispatchSemaphore(value: 0)
+            var out: [String: Any]?
+            var statusCode = 0
+            let t0 = Date().timeIntervalSince1970
+            URLSession.shared.dataTask(with: req) { data, resp, _ in
+                statusCode = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if statusCode == 200,
+                   let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   (json["ok"] as? Bool) == true {
+                    out = json
+                }
+                sem.signal()
+            }.resume()
+            _ = sem.wait(timeout: .now() + 8)
+            if let res = out {
+                let ping = max(1, Int64((Date().timeIntervalSince1970 - t0) * 1000))
+                coordinator.recordSuccess(url: svUrl, rttMs: Double(ping))
+                return (res, ping)
             }
-            sem.signal()
-        }.resume()
-        _ = sem.wait(timeout: .now() + 8)
-        let ping: Int64 = out != nil ? max(1, Int64((Date().timeIntervalSince1970 - t0) * 1000)) : -1
-        return (out, ping)
+            coordinator.recordFailure(url: svUrl, congested: statusCode == 429 || statusCode == 503)
+        }
+        return (nil, -1)
     }
 
-    private nonisolated static func relaySessionToSv(cfg: AppConfig, action: String, session: ParkingSession, imgBytes: Data?) -> Bool {
-        let svUrl = normalizedSvUrlStatic(cfg.svRelayUrl)
-        guard !svUrl.isEmpty, let url = URL(string: "\(svUrl)/api/mesh/relay_session") else { return false }
+    private nonisolated static func relaySessionToSv(
+        cfg: AppConfig,
+        coordinator: SvRelayCoordinator,
+        action: String,
+        session: ParkingSession,
+        imgBytes: Data?,
+        pendingBatchCount: Int = 1
+    ) -> Bool {
+        let candidates = coordinator.rankedUrls(defaultUrl: normalizedSvUrlStatic(cfg.svRelayUrl))
+        guard !candidates.isEmpty else { return false }
         let boundary = "SP-IOS-\(UUID().uuidString)"
         var body = Data()
         func appendStr(_ s: String) { body.append(Data(s.utf8)) }
@@ -742,26 +797,41 @@ final class ParkingViewModel: ObservableObject {
         }
         appendStr("--\(boundary)--\r\n")
 
-        var req = URLRequest(url: url, timeoutInterval: 10)
-        req.httpMethod = "POST"
-        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        req.setValue(cfg.apiKey, forHTTPHeaderField: "X-Mesh-Key")
-        req.setValue(cfg.stationId, forHTTPHeaderField: "X-Mesh-Station")
-        req.httpBody = body
+        for svUrl in candidates.prefix(2) {
+            let delaySec = coordinator.pacingDelaySec(url: svUrl, pendingCount: pendingBatchCount)
+            if delaySec > 0 { Thread.sleep(forTimeInterval: delaySec) }
+            guard let url = URL(string: "\(svUrl)/api/mesh/relay_session") else { continue }
+            var req = URLRequest(url: url, timeoutInterval: 10)
+            req.httpMethod = "POST"
+            req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            req.setValue(cfg.apiKey, forHTTPHeaderField: "X-Mesh-Key")
+            req.setValue(cfg.stationId, forHTTPHeaderField: "X-Mesh-Station")
+            req.httpBody = body
 
-        let sem = DispatchSemaphore(value: 0)
-        var ok = false
-        URLSession.shared.dataTask(with: req) { data, resp, _ in
-            if let http = resp as? HTTPURLResponse, http.statusCode == 200,
-               let data = data,
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               (json["ok"] as? Bool) == true {
-                ok = true
+            let sem = DispatchSemaphore(value: 0)
+            var ok = false
+            var statusCode = 0
+            let t0 = Date().timeIntervalSince1970
+            URLSession.shared.dataTask(with: req) { data, resp, _ in
+                statusCode = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                if statusCode == 200,
+                   let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   (json["ok"] as? Bool) == true {
+                    ok = true
+                }
+                sem.signal()
+            }.resume()
+            _ = sem.wait(timeout: .now() + 12)
+            if ok {
+                let rtt = max(1, Int64((Date().timeIntervalSince1970 - t0) * 1000))
+                coordinator.recordSuccess(url: svUrl, rttMs: Double(rtt))
+                AppLogBuffer.shared.log("[SV-RELAY] ✓ \(action) \(session.ticketCode) (\(rtt)ms)", level: .ok)
+                return true
             }
-            sem.signal()
-        }.resume()
-        _ = sem.wait(timeout: .now() + 12)
-        return ok
+            coordinator.recordFailure(url: svUrl, congested: statusCode == 429 || statusCode == 503)
+        }
+        return false
     }
 
     // MARK: - Main Sync Loop
@@ -787,8 +857,9 @@ final class ParkingViewModel: ObservableObject {
         let curPending = pendingQueueCount
         let curActive = activeSessions.count
         if cfg.preferSvRelay {
+            let coord = svCoordinator
             let (svRes, svPing) = await Task.detached {
-                ParkingViewModel.postSvStationSync(cfg: cfg, ftpOk: curFtpOk, pendingCount: curPending, activeCount: curActive)
+                ParkingViewModel.postSvStationSync(cfg: cfg, coordinator: coord, ftpOk: curFtpOk, pendingCount: curPending, activeCount: curActive)
             }.value
             stateJson = svRes
             if stateJson != nil {
@@ -884,6 +955,7 @@ final class ParkingViewModel: ObservableObject {
             }
             stations = out
             onlineUsers = max(1, usersSum)
+            svCoordinator.updateStations(out)
         }
         if let rawAlerts = st["alerts"] as? [[String: Any]] {
             alerts = rawAlerts.compactMap { d in
@@ -949,13 +1021,15 @@ final class ParkingViewModel: ObservableObject {
         let localDb = db
 
         let unsynced = db.getUnsyncedSessions(useApi: cfg.useApi)
+        let batchCount = unsynced.count
+        let coord = svCoordinator
         for s in unsynced {
             let rel = s.status == "IN" ? s.imgIn : s.imgOut
             let imgBytes = rel.isEmpty ? nil : store.loadLocalBytes(rel)
 
             if cfg.preferSvRelay {
                 let ok = await Task.detached {
-                    ParkingViewModel.relaySessionToSv(cfg: cfg, action: s.status, session: s, imgBytes: imgBytes)
+                    ParkingViewModel.relaySessionToSv(cfg: cfg, coordinator: coord, action: s.status, session: s, imgBytes: imgBytes, pendingBatchCount: batchCount)
                 }.value
                 if ok {
                     localDb.markSynced(sessionId: s.sessionId, target: "MYSQL")
@@ -963,6 +1037,7 @@ final class ParkingViewModel: ObservableObject {
                     if s.status == "OUT" { store.removeActiveLeftover(ticketCode: s.ticketCode) }
                     continue
                 }
+                AppLogBuffer.shared.log("[FALLBACK] Chuyển dự phòng SQL+FTPS cho \(s.ticketCode)", level: .warn)
             }
 
             if s.apiSynced == 0 {
@@ -1290,17 +1365,24 @@ final class ParkingViewModel: ObservableObject {
         let cfg = config
         let cleanPlate = plate.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let gps = locationHelper.currentGpsString
-        let jpgData = imageStore.processAndStamp(
-            image: capturedImage,
-            qualityMode: cfg.imgQualityMode,
-            ticketCode: tc,
-            plate: cleanPlate,
-            operatorName: cfg.deviceName,
-            gps: gps,
-            direction: "VAO",
-            stationId: cfg.stationId,
-            zoomFactor: cfg.cameraZoom
-        )
+        let store = imageStore
+        let qMode = cfg.imgQualityMode
+        let opName = cfg.deviceName
+        let stId = cfg.stationId
+        let zFactor = cfg.cameraZoom
+        let jpgData = await Task.detached(priority: .userInitiated) {
+            store.processAndStamp(
+                image: capturedImage,
+                qualityMode: qMode,
+                ticketCode: tc,
+                plate: cleanPlate,
+                operatorName: opName,
+                gps: gps,
+                direction: "VAO",
+                stationId: stId,
+                zoomFactor: zFactor
+            )
+        }.value
 
         let relIn = imageStore.saveActiveImage(ticketCode: tc, data: jpgData)
         let sess = ParkingSession(
@@ -1353,11 +1435,18 @@ final class ParkingViewModel: ObservableObject {
         let cfg = config
         let cleanPlate = plate.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let gps = locationHelper.currentGpsString
-        let jpgData = imageStore.processAndStamp(
-            image: capturedImage, qualityMode: cfg.imgQualityMode, ticketCode: tc,
-            plate: cleanPlate, operatorName: cfg.deviceName, gps: gps,
-            direction: "RA-KHAN", stationId: cfg.stationId, zoomFactor: cfg.cameraZoom
-        )
+        let store = imageStore
+        let qMode = cfg.imgQualityMode
+        let opName = cfg.deviceName
+        let stId = cfg.stationId
+        let zFactor = cfg.cameraZoom
+        let jpgData = await Task.detached(priority: .userInitiated) {
+            store.processAndStamp(
+                image: capturedImage, qualityMode: qMode, ticketCode: tc,
+                plate: cleanPlate, operatorName: opName, gps: gps,
+                direction: "RA-KHAN", stationId: stId, zoomFactor: zFactor
+            )
+        }.value
         let today = VnTime.todayStr()
         let relOut = imageStore.saveHistoryImage(logDate: today, filename: "\(tc)_\(VnTime.nowCompactId())_FOUT.jpg", data: jpgData)
         let fee = priceConfig.priceMode == "FREE" ? 0 : priceConfig.priceDay
@@ -1404,11 +1493,19 @@ final class ParkingViewModel: ObservableObject {
         let tc = sessIn.ticketCode
         let lid = currentLockId
         let gps = locationHelper.currentGpsString
-        let jpgData = imageStore.processAndStamp(
-            image: capturedImage, qualityMode: cfg.imgQualityMode, ticketCode: tc,
-            plate: sessIn.plateNumber, operatorName: cfg.deviceName, gps: gps,
-            direction: "RA", stationId: cfg.stationId, zoomFactor: cfg.cameraZoom
-        )
+        let store = imageStore
+        let qMode = cfg.imgQualityMode
+        let opName = cfg.deviceName
+        let stId = cfg.stationId
+        let zFactor = cfg.cameraZoom
+        let plateOut = sessIn.plateNumber
+        let jpgData = await Task.detached(priority: .userInitiated) {
+            store.processAndStamp(
+                image: capturedImage, qualityMode: qMode, ticketCode: tc,
+                plate: plateOut, operatorName: opName, gps: gps,
+                direction: "RA", stationId: stId, zoomFactor: zFactor
+            )
+        }.value
 
         let today = VnTime.todayStr()
         let relOut = imageStore.saveHistoryImage(logDate: today, filename: "\(tc)_\(VnTime.nowCompactId())_OUT.jpg", data: jpgData)
@@ -2024,5 +2121,111 @@ private final class WeakVmBox: @unchecked Sendable {
     weak var value: ParkingViewModel?
     init(value: ParkingViewModel?) {
         self.value = value
+    }
+}
+
+final class SvRelayCoordinator: @unchecked Sendable {
+    private struct NodeHealth {
+        var ewmaMs: Double = 250.0
+        var fails: Int = 0
+        var cooldownUntil: TimeInterval = 0
+    }
+    private struct DiscoveredSv {
+        var url: String
+        var ftpOk: Bool
+        var queuePending: Int
+    }
+
+    private let lock = NSLock()
+    private var health: [String: NodeHealth] = [:]
+    private var discovered: [DiscoveredSv] = []
+    private var lastHealthyUrl: String = ""
+
+    func updateStations(_ stations: [StationInfo]) {
+        var list: [DiscoveredSv] = []
+        for s in stations {
+            let sid = s.stationId.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard sid.hasPrefix("SV-"), s.liveStatus.uppercased() == "ONLINE" else { continue }
+            var u = s.lanIp.trimmingCharacters(in: .whitespacesAndNewlines)
+            while u.hasSuffix("/") { u.removeLast() }
+            if u.isEmpty || u == "127.0.0.1" || u == "localhost" { continue }
+            if !u.hasPrefix("http://") && !u.hasPrefix("https://") {
+                u = (u.hasPrefix("10.") || u.hasPrefix("192.168.") || u.contains(":")) ? "http://\(u)" : "https://\(u)"
+            }
+            list.append(DiscoveredSv(url: u, ftpOk: s.ftpOk, queuePending: s.queuePending))
+        }
+        lock.lock()
+        discovered = list
+        lock.unlock()
+    }
+
+    func rankedUrls(defaultUrl: String) -> [String] {
+        let now = Date().timeIntervalSince1970
+        lock.lock()
+        defer { lock.unlock() }
+        var seen = Set<String>()
+        var cands: [(score: Double, url: String)] = []
+
+        func add(_ url: String, ftpOk: Bool, queuePending: Int) {
+            if url.isEmpty || seen.contains(url) { return }
+            let h = health[url] ?? NodeHealth()
+            if h.cooldownUntil > now { return }
+            let score = (ftpOk ? 0.0 : 4000.0) + Double(queuePending) * 40.0 + h.ewmaMs + Double(h.fails) * 1500.0
+            seen.insert(url)
+            cands.append((score, url))
+        }
+
+        for s in discovered { add(s.url, ftpOk: s.ftpOk, queuePending: s.queuePending) }
+        add(defaultUrl, ftpOk: true, queuePending: 0)
+
+        var ordered = cands.sorted { $0.score < $1.score }.map { $0.url }
+        if !lastHealthyUrl.isEmpty,
+           let idx = ordered.firstIndex(of: lastHealthyUrl),
+           let ch = health[lastHealthyUrl],
+           ch.fails == 0 && ch.ewmaMs < 1500.0 {
+            ordered.remove(at: idx)
+            ordered.insert(lastHealthyUrl, at: 0)
+        }
+        return ordered
+    }
+
+    func recordSuccess(url: String, rttMs: Double) {
+        lock.lock()
+        var h = health[url] ?? NodeHealth()
+        h.fails = 0
+        h.cooldownUntil = 0
+        h.ewmaMs = h.ewmaMs * 0.7 + max(1.0, rttMs) * 0.3
+        health[url] = h
+        lastHealthyUrl = url
+        lock.unlock()
+    }
+
+    func recordFailure(url: String, congested: Bool) {
+        let now = Date().timeIntervalSince1970
+        lock.lock()
+        var h = health[url] ?? NodeHealth()
+        h.fails += 1
+        let cd: TimeInterval
+        if h.fails == 1 {
+            cd = congested ? (20.0 + Double.random(in: 0...6)) : (12.0 + Double.random(in: 0...4.5))
+        } else if h.fails == 2 {
+            cd = 25.0 + Double.random(in: 0...8)
+        } else {
+            cd = min(90.0, 50.0 + Double.random(in: 0...15))
+        }
+        h.cooldownUntil = now + cd
+        health[url] = h
+        if lastHealthyUrl == url { lastHealthyUrl = "" }
+        lock.unlock()
+    }
+
+    func pacingDelaySec(url: String, pendingCount: Int) -> TimeInterval {
+        if pendingCount <= 2 { return 0 }
+        lock.lock()
+        let ewma = health[url]?.ewmaMs ?? 250.0
+        lock.unlock()
+        if ewma < 450 { return Double.random(in: 0.08...0.18) }
+        if ewma <= 1200 { return Double.random(in: 0.22...0.45) }
+        return Double.random(in: 0.50...0.85)
     }
 }

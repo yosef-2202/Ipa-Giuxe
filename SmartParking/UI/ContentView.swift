@@ -186,7 +186,7 @@ struct ContentView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    StatusDotPill(dark: dark, text: "iOS 1.0", dotColor: AppTheme.shopeeLight)
+                    StatusDotPill(dark: dark, text: "iOS 1.0.1", dotColor: AppTheme.shopeeLight)
                     StatusDotPill(dark: dark, text: "Online: \(vm.onlineUsers)", dotColor: AppTheme.ok)
                     StatusDotPill(
                         dark: dark,

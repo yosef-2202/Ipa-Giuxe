@@ -68,7 +68,7 @@ struct MemberOption: Identifiable, Codable, Hashable {
 
 struct AppConfig: Codable {
     static let compatPlatform = "apk"
-    static let compatVersion = "3.9.14"
+    static let compatVersion = "3.9.15"
 
     var stationId: String
     var deviceName: String

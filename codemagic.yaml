@@ -34,7 +34,7 @@ workflows:
           rm -rf build/Payload build/*.ipa
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
-          (cd build && zip -qry "SmartParking_iOS_v1.0.0_unsigned.ipa" Payload)
-          ls -lh build/SmartParking_iOS_v1.0.0_unsigned.ipa
+          (cd build && zip -qry "SmartParking_iOS_v1.0.1_unsigned.ipa" Payload)
+          ls -lh build/SmartParking_iOS_v1.0.1_unsigned.ipa
     artifacts:
       - build/*.ipa
